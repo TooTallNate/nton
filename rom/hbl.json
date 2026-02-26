@@ -13,16 +13,10 @@
     "is_retail": true,
     "filesystem_access": {
         "permissions": "0xFFFFFFFFFFFFFFFF",
-        "content_owner_ids": [
-            "0x0100000000001000"
-        ]
+        "content_owner_ids": ["0x0100000000001000"]
     },
-    "service_host": [
-        "*"
-    ],
-    "service_access": [
-        "*"
-    ],
+    "service_host": ["*"],
+    "service_access": ["*"],
     "kernel_capabilities": [
         {
             "type": "kernel_flags",
@@ -246,8 +240,8 @@
             "type": "debug_flags",
             "value": {
                 "allow_debug": false,
-		"force_debug_prod": false,
-                "force_debug": true
+                "force_debug_prod": true,
+                "force_debug": false
             }
         },
         {
