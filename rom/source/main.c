@@ -27,6 +27,7 @@ static enum {
 } g_codeMemoryCapability = CodeMemoryUnavailable;
 
 static Handle g_procHandle;
+static bool g_hasLoadedOnce = false;
 
 static void*  g_heapAddr;
 static size_t g_heapSize;
@@ -333,6 +334,64 @@ bool readAndCopy(char *dst, char *path)
     return true;
 }
 
+static void selfExit(void) {
+    Service applet, proxy, self;
+    Result rc=0;
+
+    rc = smInitialize();
+    if (R_FAILED(rc))
+        goto fail0;
+
+    rc = smGetService(&applet, g_isApplication ? "appletOE" : "appletAE");
+    if (R_FAILED(rc))
+        goto fail1;
+
+    u32 cmd_id = g_isApplication ? 0 : 200;
+    u64 reserved = 0;
+
+    // GetSessionProxy
+    rc = serviceDispatchIn(&applet, cmd_id, reserved,
+        .in_send_pid = true,
+        .in_num_handles = 1,
+        .in_handles = { g_procHandle },
+        .out_num_objects = 1,
+        .out_objects = &proxy,
+    );
+    if (R_FAILED(rc))
+        goto fail2;
+
+    // GetSelfController
+    rc = serviceDispatch(&proxy, 1,
+        .out_num_objects = 1,
+        .out_objects = &self,
+    );
+    if (R_FAILED(rc))
+        goto fail3;
+
+    // Exit
+    rc = serviceDispatch(&self, 0);
+
+    serviceClose(&self);
+
+fail3:
+    serviceClose(&proxy);
+
+fail2:
+    serviceClose(&applet);
+
+fail1:
+    smExit();
+
+fail0:
+    if (R_SUCCEEDED(rc)) {
+        while(1) svcSleepThread(86400000000000ULL);
+        svcExitProcess();
+        __builtin_unreachable();
+    } else {
+        diagAbortWithResult(rc);
+    }
+}
+
 void loadNro(void)
 {
     NroHeader* header = NULL;
@@ -378,7 +437,13 @@ void loadNro(void)
 
     if (g_nextNroPath[0] == '\0')
     {
-       Result rc = romfsInit();
+        if (g_hasLoadedOnce)
+        {
+            // NRO has returned without setting a next path — exit cleanly.
+            selfExit();
+        }
+
+        Result rc = romfsInit();
         if (R_SUCCEEDED(rc))
         {
             if (!readAndCopy(g_nextNroPath, "romfs:/nextNroPath") || !readAndCopy(g_nextArgv, "romfs:/nextArgv"))
@@ -394,6 +459,8 @@ void loadNro(void)
                memcpy(g_nextNroPath, DEFAULT_NRO, sizeof(DEFAULT_NRO));
                memcpy(g_nextArgv,    DEFAULT_NRO, sizeof(DEFAULT_NRO));
         }
+
+        g_hasLoadedOnce = true;
     }
 
     memcpy(g_argv, g_nextArgv, sizeof g_argv);
